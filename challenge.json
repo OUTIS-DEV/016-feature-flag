@@ -1,0 +1,70 @@
+{
+  "id": "016-feature-flag",
+  "number": "016",
+  "title": "Feature Flag Ignored",
+  "summary": "An unfinished beta checkout is live for every customer although ops set BETA_CHECKOUT=false.",
+  "difficulty": "Beginner",
+  "type": "Debug",
+  "estimatedMinutes": 20,
+  "stack": [
+    "TypeScript",
+    "Express"
+  ],
+  "skills": [
+    "configuration",
+    "environment-variables",
+    "type-coercion",
+    "feature-flags",
+    "express",
+    "debugging"
+  ],
+  "status": "live",
+  "incident": "Larder & Lane is building a one-page checkout behind the BETA_CHECKOUT feature flag. It does not take payment or charge delivery yet, so it saves orders as drafts the warehouse never picks. On 27 November ops added BETA_CHECKOUT=false to the production deployment template. Since that deploy every customer gets the beta checkout: they receive an order number, nothing ships, and the warehouse pick list is empty.",
+  "expectedBehavior": [
+    "BETA_CHECKOUT=false (or 0) keeps every customer on the classic checkout: orders are confirmed, delivery is charged and they reach the warehouse pick list.",
+    "Feature flags accept true, false, 1 and 0, in any letter case and with surrounding spaces ignored; unset or empty means the flag's default, which is off.",
+    "Any other value, such as yes, off or ture, stops the app at startup with a non-zero exit code and an error naming the variable and the value.",
+    "Routes, request and response shapes stay the same, and the beta checkout still runs when the flag is deliberately switched on."
+  ],
+  "evidence": [
+    "INFO environment  NODE_ENV: \"production\", PORT: \"3016\", BETA_CHECKOUT: \"false\", GIFT_WRAP: \"true\"",
+    "INFO features  betaCheckout: true, giftWrap: true",
+    "INFO shop API listening  url: \"http://127.0.0.1:3016\"",
+    "POST /api/checkout → 201 { \"id\": \"LL-10001\", \"checkout\": \"beta\", \"status\": \"draft\", \"delivery\": \"0.00\", \"total\": \"28.50\" }",
+    "GET /api/warehouse/picklist → 200 []",
+    "npm test · BETA_CHECKOUT › BETA_CHECKOUT=false starts the shop with betaCheckout false — expected false, received true"
+  ],
+  "evidenceTitle": "production startup log and a checkout after the 27 November deploy",
+  "mission": "Reproduce the incident from the startup log, work out why the string \"false\" switches the beta checkout on, then read feature flags with a small typed parser that accepts only true, false, 1 and 0 and refuses to start on anything else.",
+  "hints": [
+    "Start the API with the production settings from .env.example and read the first two log lines. BETA_CHECKOUT is printed in quotes and betaCheckout is not: what does that tell you about their types? Then find where src/config.ts turns one into the other.",
+    "In a Node prompt try Boolean('false'), Boolean('0'), Boolean('') and Boolean('no'). Environment variables are always strings, and every non-empty string is truthy, so the flag is on whenever the variable has any value at all.",
+    "Write one function, for example parseBooleanEnv(name, value, defaultValue), that trims and lower-cases the value, returns true for 'true'/'1' and false for 'false'/'0', returns the default when the value is unset or empty, and throws a ConfigError naming the variable and value otherwise. Use it for both flags; server.ts already turns a ConfigError into a clear startup failure."
+  ],
+  "prerequisites": "You need Node.js 20.12+ (22 recommended) and npm. No database or Docker is required.",
+  "setup": [
+    {
+      "title": "Install dependencies",
+      "commands": "npm ci\ncp .env.example .env",
+      "note": ".env.example holds the same settings as the production deployment template."
+    },
+    {
+      "title": "Run the API",
+      "commands": "npm run api",
+      "note": "The API listens on 127.0.0.1:3016. Read the first lines it prints."
+    },
+    {
+      "title": "Reproduce the incident",
+      "commands": "curl http://127.0.0.1:3016/api/features\nnpm run show-config\nBETA_CHECKOUT=0 npm run show-config",
+      "note": "Then place an order with POST /api/checkout (see the README) and look at the warehouse pick list."
+    },
+    {
+      "title": "Run the tests",
+      "commands": "npm test",
+      "note": "The contract tests pass on the starter; tests/feature-flags.spec.ts starts the real server with different flag values."
+    }
+  ],
+  "investigate": "Start from the evidence: the environment line shows what the deployment handed the app, the features line shows what the app made of it. Follow BETA_CHECKOUT from server.ts into src/config.ts and note its type at every step. Fix how configuration is read, not the symptoms: keep the beta checkout, the routes and the response shapes, and do not change the deployment settings to work around the bug.",
+  "testCommand": "npm test",
+  "verifyNote": "The 16 API contract tests pass on the starter. Seven tests in tests/feature-flags.spec.ts intentionally fail until the bug is fixed: BETA_CHECKOUT=false and =0, the production settings reaching the warehouse, three invalid values that must stop the app, and GIFT_WRAP=false. Three pass on the starter on purpose: true, 1 and an unset variable already behave, which is why nobody noticed until someone wrote false."
+}

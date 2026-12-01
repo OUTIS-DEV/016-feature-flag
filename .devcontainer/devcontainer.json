@@ -1,0 +1,12 @@
+{
+  "name": "Feature Flag Ignored (Node 22)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "postCreateCommand": "npm ci && ([ -f .env ] || cp .env.example .env)",
+  "forwardPorts": [3016],
+  "portsAttributes": {
+    "3016": { "label": "Shop API" }
+  },
+  "customizations": {
+    "vscode": { "extensions": ["dbaeumer.vscode-eslint", "vitest.explorer"] }
+  }
+}
